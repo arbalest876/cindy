@@ -333,6 +333,54 @@ test('a Host draft edit reaches every desktop window and linked controller only 
   assert.deepEqual(remote.map(payload => payload.draft.text), ['typed in window A', 'current account']);
 });
 
+test('local Host branch preference edits forward to linked controllers under the current owner stamp', async t => {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cindy-host-branch-push-'));
+  configureAppDataDir(profile);
+  configureHostOwner({ userDataDir: profile, ownerId: 'test-branch-push-owner' });
+  const relay = await startClassicDeviceLinkRelay({ devices: ['host', 'desktop'] });
+  const hub = createEventHub();
+  const host = createHostDeviceLink({
+    profileDir: profile, worktree: createHostWorktreeLifecycle(profile), version: 'test',
+    getWsUrl: () => relay.url, getToken: async () => 'synthetic-host', canRegister: () => true,
+    invoke: async () => ({ status: 404, body: {} }), subscribe: hub.subscribe, publish: hub.publish,
+    createWebSocket: (address, headers) => new WebSocket(address, { headers }),
+  });
+  const controller = new DeviceLinkClient({
+    getWsUrl: () => relay.url, getToken: async () => 'synthetic-desktop',
+    getHello: () => ({ deviceName: 'desktop', platform: 'darwin', appVersion: 'test', remoteControlEnabled: false }),
+    createWebSocket: (address, headers) => new WebSocket(address, { headers }),
+  });
+  t.after(async () => {
+    controller.stop();
+    await host.stop();
+    await relay.close();
+    commitVolatileAppSession('signed-out', null, true);
+    fs.rmSync(profile, { recursive: true, force: true });
+  });
+  await host.setEnabled(true);
+  controller.start();
+  await waitFor(() => host.state().status === 'online' && controller.getStatus() === 'online');
+  await controller.openLink('host', { controllerName: 'desktop', protocolVersion: PROTOCOL_VERSION, appVersion: 'test' });
+  assert.equal((await controller.invoke('host', { channel: 'device-link:subscribe', args: [{ topics: ['sessions'] }] })).ok, true);
+  const remote = [];
+  t.after(controller.onFrame(frame => {
+    if (frame.kind === 'push' && frame.src === 'host' && frame.payload?.channel === MAKER_PUSH.NEW_MAKER_WORKTREE_BRANCH_CHANGED) {
+      remote.push(frame.payload.payload);
+    }
+  }));
+  const ownerStamp = getActiveDataOwnerPushStamp();
+  const snapshot = { baseRepo: '/project', sourceBranch: 'release/v2', revision: 2 };
+  const publishLocal = (stamp, payload = snapshot) => hub.publish({
+    type: 'plugin_push', channel: MAKER_PUSH.NEW_MAKER_WORKTREE_BRANCH_CHANGED, ownerStamp: stamp, payload,
+  });
+  publishLocal({ ...ownerStamp, ownerGeneration: ownerStamp.ownerGeneration - 1 }, { ...snapshot, sourceBranch: 'stale-generation' });
+  publishLocal({ dataOwnerId: 'another-account', ownerGeneration: ownerStamp.ownerGeneration }, { ...snapshot, sourceBranch: 'other-account' });
+  publishLocal(undefined, { ...snapshot, sourceBranch: 'unstamped' });
+  publishLocal(ownerStamp);
+  await waitFor(() => remote.length === 1);
+  assert.deepEqual(remote, [snapshot]);
+});
+
 test('headless dispatcher serves multiple clients and enforces owner and per-device revocation', async t => {
   const previousDeviceName = process.env.CINDY_HOST_DEVICE_NAME;
   const deviceName = 'Fixture cloud computer';
