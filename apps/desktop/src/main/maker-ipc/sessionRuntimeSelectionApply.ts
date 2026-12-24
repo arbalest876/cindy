@@ -2049,7 +2049,7 @@ export function createHandleSetModel(bindPorts: () => SessionRuntimeSelectionPor
           (modelWindowRebuilt ||
             (runtimeAgentKind === 'pi' && (runtimeRouteChanged || piConfigurationRefresh)) ||
             internalOptions.persistRenamedSessionModel === true ||
-            internalOptions.persistRoute === true ||
+            (internalOptions.persistRoute === true && result.status === 'applied') ||
             (internalOptions.source === 'user' && (isDeviceLinkInvoke() || atomicSelection)))
         ) {
           const patch: Record<string, unknown> = { model };

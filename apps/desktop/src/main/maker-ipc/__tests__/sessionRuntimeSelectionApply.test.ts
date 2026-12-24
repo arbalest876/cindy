@@ -1514,6 +1514,8 @@ describe('switching away from a deleted custom provider connection', () => {
     return {
       id,
       row,
+      select,
+      pendingSwitches,
       rehydrate,
       commitRebuild,
       handoffs,
@@ -1545,6 +1547,27 @@ describe('switching away from a deleted custom provider connection', () => {
       },
     };
   }
+
+  it('persists an immediately applied tool model switch for the same source', async () => {
+    const f = setupDeletedCustomFixture({ agentKind: 'cc', currentProviderId: 'healthy-custom-conn',
+      targetProviderId: 'healthy-custom-conn', contextWindow: 200_000, targetWindow: 200_000, liveSession: true });
+    const effective = { agentDeviceId: null, agentKind: 'claude-code' as const, model: f.row.model,
+      providerId: f.row.providerId, effort: null, fastMode: false };
+    const writer = createSessionControlRuntimeWriter({
+      agentSwitchPending: f.pendingSwitches, agentSwitchDeps: {} as never,
+      assertModelRouteUsable: async () => undefined, getDesktopProviderService: () => ({} as never),
+      keepSessionTaskChoice: async () => {}, readUsableAgentDeviceProviders: async () => [],
+      readSessionRuntimeProfiles: async () => ({ baseline: effective, effective, pendingMutation: null,
+        control: { generation: 0, effectiveOverride: null, pending: null, fallbackHop: 0, visitedRoutes: [], coolingRoutes: [], lastRouteChange: null } }),
+      shouldApplyExclusiveProviderRerouteLive: () => false,
+      applySessionRuntimeSelection: (id, model, provider, selection, options) =>
+        f.select(id, model, provider, undefined, selection, options),
+      runtimeSelectionRequiresModelWindowConfirmation: () => false,
+    });
+    expect(await writer({ targetSessionId: f.id, expectedGeneration: 0, patch: { model: 'healthy-model' } }))
+      .toMatchObject({ ok: true, status: 'applied', pendingMutation: null });
+    expect(f.row).toMatchObject({ model: 'healthy-model', providerId: 'healthy-custom-conn' });
+  });
 
   it.each(['local', 'owner'] as const)(
     'commits a cold Pi switch away from a deleted custom provider when %s target window has headroom',

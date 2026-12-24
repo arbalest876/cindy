@@ -382,7 +382,7 @@ export function createSessionControlRuntimeWriter<Kind extends EngineKind = Agen
           effortExplicit: patch.effort !== undefined,
           fastExplicit: patch.fastMode !== undefined,
           routeExplicit,
-          ...(preserveModelGroupBinding ? { persistRoute: true } : {}),
+          ...(routeExplicit || preserveModelGroupBinding ? { persistRoute: true } : {}),
           ...(keepModelGroupBinding ? { preserveModelGroupBinding: true } : {}),
           routeChangeAttribution: { by: 'agent', reason: 'explicit' },
         },
