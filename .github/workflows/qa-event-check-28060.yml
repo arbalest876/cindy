@@ -35,4 +35,4 @@ jobs:
               fi
             fi
             exit 0
-          fi
+          fi# fixture branch qa-28060-case3
