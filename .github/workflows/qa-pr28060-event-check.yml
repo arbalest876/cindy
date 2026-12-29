@@ -1,0 +1,16 @@
+name: QA event isolation 28060
+on:
+  push:
+    branches: [qa-pr28060-event-check]
+  pull_request:
+    branches: [main]
+permissions: {}
+jobs:
+  event-check:
+    name: QA event check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Return event-specific result
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then exit 1; fi
+          exit 0
