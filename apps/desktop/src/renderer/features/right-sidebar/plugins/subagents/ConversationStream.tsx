@@ -15,6 +15,16 @@ interface ConversationStreamProps {
   actionBarItemId?: string | null;
 }
 
+function isMultilineJson(content: string): boolean {
+  if (!content.includes('\n') || !/^\s*[\[{]/.test(content)) return false;
+  try {
+    JSON.parse(content);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function isoTime(occurredAt: number): string | undefined {
   return Number.isFinite(occurredAt) && occurredAt > 0
     ? new Date(occurredAt).toISOString()
@@ -74,6 +84,7 @@ export function ConversationStream({
             workingDir={workdir}
             allowPrivilegedLinks={allowPrivilegedLinks}
             content={item.content}
+            preservePlainText={isMultilineJson(item.content)}
             createdAt={isoTime(item.occurredAt)}
             agentKind={agentKind}
             showActionBar={item.id === actionBarItemId}
